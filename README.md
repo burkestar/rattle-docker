@@ -86,12 +86,43 @@ Set `RATTLE_IMAGE` to use another image, such as `ghcr.io/burkestar/rattle:3237c
 
 Rattle's [guide](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md) and [examples](https://github.com/anthropics/rattle/tree/main/rattle/examples) cover the language; `rattlec shell` has them in `~/rattle/rattle`.
 
+## Use it as a dev container
+
+The image also works as a [dev container](https://containers.dev): your editor runs inside it, with the compiler, Bazel and Rattle's source at hand. `rattlec` works the same inside, compiling directly instead of through Docker, and `.rt` files are highlighted as Rust.
+
+**VS Code:** install the [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension, open this repository, and run **Dev Containers: Reopen in Container** from the command palette. In the terminal:
+
+```bash
+rattlec run sample/hello/src/main.rt
+rattlec run --proved sample/hello/src/main.rt
+```
+
+**Your own project:** add this repository's dev container settings to it, then reopen it in the container the same way:
+
+```bash
+mkdir -p .devcontainer
+curl -fsSL -o .devcontainer/devcontainer.json \
+  https://raw.githubusercontent.com/burkestar/rattle-docker/main/.devcontainer/devcontainer.json
+```
+
+**GitHub Codespaces:** on GitHub, choose **Code → Codespaces → Create codespace**. The settings ask for a 4-core machine with 16 GB of memory. Codespaces run on x86-64, so you need neither Docker nor Rosetta, and the first start pulls the 3.3 GB image.
+
+**Other editors and the command line:** with the [Dev Container CLI](https://github.com/devcontainers/cli):
+
+```bash
+devcontainer up --workspace-folder .
+devcontainer exec --workspace-folder . rattlec run sample/hello/src/main.rt
+```
+
+The container runs as `ubuntu` (user ID 1000) and keeps that ID, because remapping it would copy the 10 GB Bazel cache. On a Linux host whose user ID is not 1000, the container cannot write to your project folder: use `rattlec` from the host instead. Docker Desktop on macOS and Windows is not affected.
+
 ## What is in the image
 
 - Ubuntu 24.04 (x86-64), gcc and [Bazelisk](https://github.com/bazelbuild/bazelisk).
 - Rattle's source at commit `3237c14`, unmodified, in `/home/ubuntu/rattle`, with its license and notices.
 - The compiler built from that commit with Rattle's `./bootstrap.sh`, in `/home/ubuntu/rattle/rattle/build/rattle`. Its SHA-256 is `f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`.
 - Rattle's library, built and proved once, so programs compile without redoing that work.
+- `rattlec`, which compiles directly when it runs inside the image.
 
 ## Verify
 

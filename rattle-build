@@ -1,6 +1,7 @@
 #!/bin/bash
-# Compiles a Rattle program from /work into $RATTLE_OUT (default /out); rattle-entry calls it.
-# Usage: rattle-build [--proved] [--run] --name NAME ROOT [-- ARGS]   (ROOT is relative to /work)
+# Compiles a Rattle program from $RATTLE_WORK (default /work) into $RATTLE_OUT (default /out).
+# rattle-entry calls it for rattlec on the host; rattlec calls it directly inside the image.
+# Usage: rattle-build [--proved] [--run] --name NAME ROOT [-- ARGS]   (ROOT is relative to RATTLE_WORK)
 set -euo pipefail
 
 die() { echo "rattle-build: $*" >&2; exit 2; }
@@ -16,7 +17,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ $# -ge 1 && -n $name ]] || die "usage: rattle-build [--proved] [--run] --name NAME ROOT [-- ARGS]"
-root=/work/$1
+root=${RATTLE_WORK:-/work}/$1
 shift
 [[ ${1:-} == -- ]] && shift
 [[ -f $root ]] || die "$root not found"

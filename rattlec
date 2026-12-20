@@ -29,8 +29,10 @@ tty_flags=(-i)
 
 case $command in
   build | run) ;;
-  shell) exec docker run --rm "${tty_flags[@]}" --platform linux/amd64 "$image" bash ;;
+  shell) [[ -n "${RATTLE_IN_CONTAINER:-}" ]] && exec bash
+    exec docker run --rm "${tty_flags[@]}" --platform linux/amd64 "$image" bash ;;
   verify)
+    [[ -z "${RATTLE_IN_CONTAINER:-}" ]] || die "run rattlec verify on your host, not in the container"
     command -v gh >/dev/null || die "verify needs the GitHub CLI: https://cli.github.com"
     exec gh attestation verify "oci://$image" --repo burkestar/rattle-docker \
       --signer-workflow burkestar/rattle-docker/.github/workflows/release.yml
@@ -65,15 +67,26 @@ stem=${base%.*}
 name=$(printf '%s' "$stem" | tr -c 'A-Za-z0-9_' '_')
 [[ $name =~ ^[0-9] ]] && name=_$name
 
+flags=(--name "$name")
+[[ -n $proved ]] && flags+=(--proved)
+[[ $command == run ]] && flags+=(--run)
+
+# Inside the image (a dev container, or rattlec shell): compile directly, without Docker
+if [[ -n "${RATTLE_IN_CONTAINER:-}" ]]; then
+  if [[ $command == build ]]; then
+    mkdir -p "$out"
+    out_dir=$(cd "$out" && pwd)
+  else
+    out_dir=$(mktemp -d)
+  fi
+  RATTLE_WORK=$work RATTLE_OUT=$out_dir exec rattle-build "${flags[@]}" "$rel" -- "$@"
+fi
+
 mounts=(-v "$work:/work:ro")
 if [[ $command == build ]]; then
   mkdir -p "$out"
   mounts+=(-v "$(cd "$out" && pwd):/out")
 fi
-
-flags=(--name "$name")
-[[ -n $proved ]] && flags+=(--proved)
-[[ $command == run ]] && flags+=(--run)
 
 # As root so that rattle-entry can give the program to you; the build itself runs as ubuntu
 exec docker run --rm "${tty_flags[@]}" --platform linux/amd64 --user root \

@@ -1,0 +1,25 @@
+{
+  // Rattle's compiler, prebuilt: https://github.com/burkestar/rattle-docker
+  "name": "Rattle",
+  "image": "ghcr.io/burkestar/rattle:latest",
+  // The image is x86-64; on Apple Silicon, Docker Desktop runs it with Rosetta
+  "runArgs": ["--platform=linux/amd64"],
+  "remoteUser": "ubuntu",
+  // Remapping ubuntu's user ID would copy its home folder, which holds the 10 GB Bazel cache
+  "updateRemoteUserUID": false,
+  // For GitHub Codespaces: Rattle needs 16 GiB to check proofs, and the image unpacks to about 14 GB
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "16gb",
+    "storage": "32gb"
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "files.associations": {
+          "*.rt": "rust"
+        }
+      }
+    }
+  }
+}

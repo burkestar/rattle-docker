@@ -55,7 +55,9 @@ RUN out=$(echo hello | bazel run //tests/programs/cat) \
 USER root
 RUN ln -s /home/ubuntu/rattle/rattle/build/rattle /usr/local/bin/rattle \
  && install -d -o ubuntu -g ubuntu /out
-COPY --chmod=0755 rattle-unproved rattle-build rattle-entry /usr/local/bin/
+COPY --chmod=0755 rattle-unproved rattle-build rattle-entry rattlec /usr/local/bin/
+# rattlec compiles directly when it runs inside the image, as in a dev container
+ENV RATTLE_IN_CONTAINER=1
 USER ubuntu
 
 CMD ["bash"]
