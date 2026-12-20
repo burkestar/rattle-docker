@@ -103,7 +103,7 @@ To release a new compiler from this repository:
      --title "Rattle compiler ${commit:0:7}" --notes "Built from anthropics/rattle@$commit. SHA-256: $(cut -d' ' -f1 dist/rattle.sha256)"
    ```
 
-Publishing the release starts `.github/workflows/release.yml`. It checks the compiler against the Dockerfile's SHA-256, signs it, attaches the signature as `rattle.sigstore.json`, and builds, pushes and signs the image.
+Publishing the release starts `.github/workflows/release.yml`. It checks the compiler against the Dockerfile's SHA-256, signs it, attaches the signature as `rattle.sigstore.json`, and builds, pushes and signs the image. Keep immutable releases turned off in the repository settings, or the signature cannot be attached. If the workflow fails, fix it on `main` and run it again for the same release: `gh workflow run release.yml -f tag=rattle-<short commit>`.
 
 ## Clean up
 

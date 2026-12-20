@@ -7,6 +7,12 @@ name: Release
 on:
   release:
     types: [published]
+  # To run it again for an existing release, with the workflow on main
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as rattle-3237c14
+        required: true
 
 permissions: {}
 
@@ -25,7 +31,7 @@ jobs:
       attestations: write # store the signatures
     env:
       IMAGE: ghcr.io/burkestar/rattle
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +67,11 @@ jobs:
         env:
           BUNDLE: ${{ steps.sign-compiler.outputs.bundle-path }}
         run: |
+          # An immutable release takes no new files; its signature stays in GitHub's attestation store
+          if [[ $(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .immutable) == true ]]; then
+            echo "::notice::$TAG is immutable, so its signature is not attached. Get it with: gh attestation download rattle --repo $GITHUB_REPOSITORY"
+            exit 0
+          fi
           cp "$BUNDLE" dist/rattle.sigstore.json
           gh release upload "$TAG" dist/rattle.sigstore.json --repo "$GITHUB_REPOSITORY" --clobber
 

@@ -82,6 +82,8 @@ gh attestation verify rattle --repo burkestar/rattle-docker --bundle rattle.sigs
   --signer-workflow burkestar/rattle-docker/.github/workflows/release.yml
 ```
 
+The first release, `rattle-3237c14`, was published as immutable and has no `rattle.sigstore.json`. Its signature is in GitHub's attestation store: `gh attestation download rattle --repo burkestar/rattle-docker` saves it as `sha256:<digest>.jsonl` for `--bundle`.
+
 **What a signature proves.** For the image: this repository's release workflow built it from the `Dockerfile` at the signed commit, with the compiler whose SHA-256 that `Dockerfile` pins. For the compiler: the release workflow checked the release's file against that pinned SHA-256 and signed it. It does not prove the compiler was built honestly from Rattle's source, because it is built on EC2 (see below), not in the workflow: GitHub's runners have too little memory for Rattle's bootstrap. For that, rebuild it: Rattle's bootstrap compiles the compiler with itself until two builds match byte for byte, so bootstrapping the same commit should give the same SHA-256.
 
 ## Build the compiler yourself
