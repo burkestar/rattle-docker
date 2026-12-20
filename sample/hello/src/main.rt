@@ -1,0 +1,9 @@
+#![dialect(Rust)]
+
+use std::io::{self, Write};
+use std::process::ExitCode;
+
+fn main() -> io::Result<ExitCode> {
+    io::stdout().write_all(b"hello from rattle\n")?;
+    Ok(ExitCode::SUCCESS)
+}

@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# Starts, connects to and stops your own Rattle box: an EC2 instance from the Packer image. See README.md.
+set -euo pipefail
+
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+source "$script_dir/lib.sh"
+
+default_type=m7i.xlarge
+known_hosts="$HOME/.ssh/known_hosts.rattle"
+owner=${RATTLE_OWNER:-$USER}
+
+usage() {
+  cat <<EOF
+Usage:
+  rattle-box up    [--type TYPE]        Start your box (default $default_type, 16 GiB)
+  rattle-box ssh   [--instance-id ID] [-- SSH ARGS]
+                                        Connect, starting the box first if it stopped
+  rattle-box down  [--instance-id ID]   Terminate your box and its disk
+  rattle-box list                       Every Rattle box in the account
+  rattle-box help
+
+Needs AWS credentials (AWS_PROFILE), the settings in README.md, and SSH access to the box's address.
+Your box is tagged owner=$owner (set RATTLE_OWNER to change it) and stops itself 10 hours after boot.
+EOF
+}
+
+box_ids() {
+  rattle_aws ec2 describe-instances \
+    --filters "Name=tag:project,Values=rattle" "Name=tag:role,Values=box-instance" "Name=tag:owner,Values=$owner" \
+    "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+    --query 'Reservations[].Instances[].InstanceId'
+}
+
+pick_box() {
+  local requested=$1 ids=()
+  if [[ -n "$requested" ]]; then
+    instance_tags_ok "$requested" box-instance "$owner" || die "$requested is not your Rattle box (owner $owner)."
+    echo "$requested"
+    return
+  fi
+  read -r -a ids <<<"$(box_ids)"
+  single_instance ${ids[@]+"${ids[@]}"}
+}
+
+cmd_up() {
+  local type=$default_type key key_line existing ami ud id ip
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --type) type=$2; shift 2 ;;
+      *) usage >&2; exit 2 ;;
+    esac
+  done
+  key=$(find_ssh_key) || exit 1
+  key_line=$(ssh_key_line "$key") || exit 1
+  rattle_auth_check
+
+  existing=$(box_ids)
+  [[ -z "$existing" ]] ||
+    die "You already have a box: $existing. Use rattle-box ssh, or rattle-box down first."
+
+  ami=$(latest_ami box)
+  rattle_preflight "$ami" "$type"
+
+  ud=$(mktemp)
+  # Expanded now: $ud is local and gone by the time the EXIT trap runs
+  # shellcheck disable=SC2064
+  trap "rm -f '$ud'" EXIT
+  printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$key_line" >"$ud"
+
+  id=$(rattle_aws ec2 run-instances \
+    --image-id "$ami" \
+    --instance-type "$type" \
+    --subnet-id "$(subnet_id)" \
+    --security-group-ids "$(security_group_id)" \
+    --instance-initiated-shutdown-behavior stop \
+    --metadata-options HttpTokens=required,HttpEndpoint=enabled \
+    --user-data "file://$ud" \
+    --tag-specifications \
+    "ResourceType=instance,Tags=[{Key=Name,Value=rattle-box-$owner},{Key=project,Value=rattle},{Key=role,Value=box-instance},{Key=owner,Value=$owner}]" \
+    "ResourceType=volume,Tags=[{Key=project,Value=rattle},{Key=owner,Value=$owner}]" \
+    --query 'Instances[0].InstanceId')
+  rattle_aws ec2 wait instance-running --instance-ids "$id"
+  ip=$(instance_address "$id")
+
+  cat <<EOF
+Started $id ($ip) from $ami.
+Connect with: rattle-box ssh   (SSH may take a minute to come up)
+It stops itself 10 hours after boot. Terminate it with: rattle-box down
+EOF
+}
+
+cmd_ssh() {
+  local requested="" id state ip key
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --instance-id) requested=$2; shift 2 ;;
+      --) shift; break ;;
+      *) usage >&2; exit 2 ;;
+    esac
+  done
+  key=$(find_ssh_key) || exit 1
+  rattle_auth_check
+  id=$(pick_box "$requested") || exit 1
+
+  state=$(instance_field "$id" State.Name)
+  if [[ "$state" == stopping ]]; then
+    rattle_aws ec2 wait instance-stopped --instance-ids "$id"
+    state=stopped
+  fi
+  if [[ "$state" == stopped ]]; then
+    echo "Starting $id..."
+    rattle_aws ec2 start-instances --instance-ids "$id" >/dev/null
+    rattle_aws ec2 wait instance-status-ok --instance-ids "$id"
+  fi
+  ip=$(instance_address "$id")
+
+  # Addresses are reused by later boxes with new host keys
+  touch "$known_hosts"
+  ssh-keygen -R "$ip" -f "$known_hosts" >/dev/null 2>&1 || true
+  exec ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$known_hosts" \
+    -i "${key%.pub}" "ubuntu@$ip" "$@"
+}
+
+cmd_down() {
+  local requested="" id
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --instance-id) requested=$2; shift 2 ;;
+      *) usage >&2; exit 2 ;;
+    esac
+  done
+  rattle_auth_check
+  id=$(pick_box "$requested") || exit 1
+  rattle_aws ec2 terminate-instances --instance-ids "$id" >/dev/null
+  echo "Terminating $id. Its disk goes with it."
+}
+
+cmd_list() {
+  rattle_auth_check
+  {
+    printf 'OWNER\tINSTANCE\tSTATE\tTYPE\tADDRESS\tLAUNCHED\n'
+    rattle_aws ec2 describe-instances \
+      --filters "Name=tag:project,Values=rattle" "Name=tag:role,Values=box-instance" \
+      "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+      --query "Reservations[].Instances[].[Tags[?Key=='owner']|[0].Value, InstanceId, State.Name, InstanceType, PublicIpAddress || PrivateIpAddress, LaunchTime]"
+  } | column -t -s "$(printf '\t')"
+}
+
+[[ "$owner" =~ ^[A-Za-z0-9._-]+$ ]] || die "RATTLE_OWNER or USER must be letters, digits, dots, dashes or underscores: '$owner'."
+
+case "${1:-}" in
+  up) shift; cmd_up "$@" ;;
+  ssh) shift; cmd_ssh "$@" ;;
+  down) shift; cmd_down "$@" ;;
+  list) shift; cmd_list ;;
+  -h | --help | help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

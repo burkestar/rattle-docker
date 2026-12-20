@@ -1,0 +1,10 @@
+[Unit]
+Description=Stop this Rattle box 10 hours after boot
+After=systemd-logind.service
+
+[Service]
+Type=oneshot
+ExecStart=/sbin/shutdown -h +600 "Rattle box auto-stop: 10 hours since boot. Start it again with rattle-box ssh."
+
+[Install]
+WantedBy=multi-user.target

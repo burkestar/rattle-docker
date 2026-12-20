@@ -1,0 +1,13 @@
+#!/bin/sh
+# Compiles a single-crate program with no proofs, against the library built into the image.
+# Usage: rattle-unproved NAME path/to/main.rt [OUTPUT]
+set -eu
+[ $# -ge 2 ] || { echo "usage: rattle-unproved NAME path/to/main.rt [OUTPUT]" >&2; exit 2; }
+name=$1 root=$2 output=${3:-./$1}
+lib=/home/ubuntu/rattle/rattle/bazel-bin/library
+set --
+for crate in core os access heap global alloc std; do
+  set -- "$@" "$crate=$lib/$crate/$crate.rti"
+done
+exec rattle build --unproved --crate-name "$name" --output "$output" \
+  --library-crates core,os,access,heap,global,alloc,std "$@" "$name=$root,core,std"

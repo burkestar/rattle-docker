@@ -1,0 +1,58 @@
+#!/bin/bash
+# Compiles a Rattle program from /work into $RATTLE_OUT (default /out); rattle-entry calls it.
+# Usage: rattle-build [--proved] [--run] --name NAME ROOT [-- ARGS]   (ROOT is relative to /work)
+set -euo pipefail
+
+die() { echo "rattle-build: $*" >&2; exit 2; }
+
+proved='' run='' name=''
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --proved) proved=1; shift ;;
+    --run) run=1; shift ;;
+    --name) name=$2; shift 2 ;;
+    --) die "no root file given" ;;
+    *) break ;;
+  esac
+done
+[[ $# -ge 1 && -n $name ]] || die "usage: rattle-build [--proved] [--run] --name NAME ROOT [-- ARGS]"
+root=/work/$1
+shift
+[[ ${1:-} == -- ]] && shift
+[[ -f $root ]] || die "$root not found"
+output=${RATTLE_OUT:-/out}/$name
+
+if [[ -z $proved ]]; then
+  rattle-unproved "$name" "$root" "$output"
+else
+  # Bazel needs a package inside the workspace: copy the sources into a scratch one
+  workspace=/home/ubuntu/rattle/rattle
+  package=hostbuild/$name
+  src_dir=$(dirname "$root")
+  rm -rf "${workspace:?}/$package"
+  mkdir -p "$workspace/$package"
+  cp -R "$src_dir" "$workspace/$package/src"
+  if [[ $(basename "$src_dir") == src ]]; then
+    for extra in proofs specs lemmas; do
+      [[ -d $(dirname "$src_dir")/$extra ]] && cp -R "$(dirname "$src_dir")/$extra" "$workspace/$package/"
+    done
+  fi
+  root_attr=
+  [[ $(basename "$root") == main.rt ]] || root_attr="    root = \"src/$(basename "$root")\","
+  cat > "$workspace/$package/BUILD.bazel" <<BUILD
+load("//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "$name",
+$root_attr
+    deps = ["//library/std"],
+)
+BUILD
+  cd "$workspace"
+  bazel build "//$package:$name" >&2
+  cp -L "bazel-bin/$package/$name" "$output"
+fi
+
+echo "rattle-build: wrote $name" >&2
+[[ -n $run ]] && exec "$output" "$@"
+exit 0

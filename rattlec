@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Compiles Rattle programs with the rattle Docker image.
+set -euo pipefail
+
+image=${RATTLE_IMAGE:-ghcr.io/burkestar/rattle:latest}
+
+usage() {
+  cat <<USAGE
+Usage:
+  rattlec build [--proved] [-o DIR] path/to/main.rt   Compile into DIR (default: current folder)
+  rattlec run   [--proved] path/to/main.rt [-- ARGS]  Compile and run it in the container
+  rattlec shell                                       Open a shell in the container
+  rattlec verify                                      Check the image's signature (needs gh)
+
+Without --proved the build checks no proofs, and Rattle makes no guarantees for it.
+For a root file at <project>/src/main.rt, the program is named <project> and the
+project's proofs/ and specs/ folders are used with --proved.
+Output is an x86-64 Linux executable. Image: $image (set RATTLE_IMAGE to change it).
+USAGE
+}
+
+die() { echo "rattlec: $*" >&2; exit 2; }
+
+command=${1:-help}
+[[ $# -gt 0 ]] && shift
+
+tty_flags=(-i)
+[[ -t 0 && -t 1 ]] && tty_flags=(-it)
+
+case $command in
+  build | run) ;;
+  shell) exec docker run --rm "${tty_flags[@]}" --platform linux/amd64 "$image" bash ;;
+  verify)
+    command -v gh >/dev/null || die "verify needs the GitHub CLI: https://cli.github.com"
+    exec gh attestation verify "oci://$image" --repo burkestar/rattle-docker \
+      --signer-workflow burkestar/rattle-docker/.github/workflows/release.yml
+    ;;
+  help | -h | --help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+proved='' out=. file=''
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --proved) proved=--proved; shift ;;
+    -o) [[ $command == build ]] || die "-o is for build"; out=$2; shift 2 ;;
+    --) shift; break ;;
+    -*) die "unknown option $1" ;;
+    *) [[ -z $file ]] || die "one root file only"; file=$1; shift ;;
+  esac
+done
+[[ -n $file ]] || die "no root file given"
+[[ -f $file ]] || die "$file not found"
+
+dir=$(cd "$(dirname "$file")" && pwd)
+base=$(basename "$file")
+if [[ $(basename "$dir") == src ]]; then
+  work=$(dirname "$dir") rel=src/$base
+else
+  work=$dir rel=$base
+fi
+
+stem=${base%.*}
+[[ $stem == main ]] && stem=$(basename "$work")
+name=$(printf '%s' "$stem" | tr -c 'A-Za-z0-9_' '_')
+[[ $name =~ ^[0-9] ]] && name=_$name
+
+mounts=(-v "$work:/work:ro")
+if [[ $command == build ]]; then
+  mkdir -p "$out"
+  mounts+=(-v "$(cd "$out" && pwd):/out")
+fi
+
+flags=(--name "$name")
+[[ -n $proved ]] && flags+=(--proved)
+[[ $command == run ]] && flags+=(--run)
+
+# As root so that rattle-entry can give the program to you; the build itself runs as ubuntu
+exec docker run --rm "${tty_flags[@]}" --platform linux/amd64 --user root \
+  -e RATTLE_OWNER="$(id -u):$(id -g)" "${mounts[@]}" "$image" \
+  rattle-entry "${flags[@]}" "$rel" -- "$@"

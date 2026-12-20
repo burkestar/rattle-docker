@@ -1,0 +1,17 @@
+#!/bin/bash
+# Runs rattle-build as ubuntu, then hands the program in /out to the host user (RATTLE_OWNER=UID:GID).
+# rattlec starts it as root, so that on Linux hosts the program belongs to whoever ran rattlec.
+set -euo pipefail
+
+owner=${RATTLE_OWNER:-ubuntu:ubuntu}
+staging=$(mktemp -d)
+chown ubuntu:ubuntu "$staging"
+
+setpriv --reuid=ubuntu --regid=ubuntu --init-groups \
+  env HOME=/home/ubuntu USER=ubuntu RATTLE_OUT="$staging" rattle-build "$@"
+
+if mountpoint -q /out; then
+  for program in "$staging"/*; do
+    install -o "${owner%%:*}" -g "${owner##*:}" -m 0755 "$program" /out/
+  done
+fi

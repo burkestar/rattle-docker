@@ -1,0 +1,16 @@
+#!/bin/sh
+cat <<'BANNER'
+
+  Rattle box, compiler at commit @COMMIT@
+  https://github.com/anthropics/rattle
+
+  Compiler:  rattle (/home/ubuntu/rattle/rattle/build/rattle)
+  Repo:      ~/rattle (start in ~/rattle/rattle)
+  Try:       cd ~/rattle/rattle && echo hello | bazel run //tests/programs/cat
+  Guide:     ~/rattle/rattle/docs/GUIDE.md
+  No proofs: rattle build --unproved, see ~/rattle/rattle/README.md
+
+  This box stops itself 10 hours after boot. Copy results out with scp.
+  Rattle is not security audited: do not build untrusted code here.
+
+BANNER

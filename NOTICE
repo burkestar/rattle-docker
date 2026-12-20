@@ -1,0 +1,10 @@
+rattle-docker
+Copyright 2026 the rattle-docker authors
+
+This repository packages Rattle (https://github.com/anthropics/rattle),
+Copyright 2026 Anthropic PBC, under the Apache License 2.0.
+It is not made, endorsed or supported by Anthropic.
+
+The Docker image contains Rattle's unmodified source in /home/ubuntu/rattle,
+with Rattle's LICENSE and NOTICE files and the third-party notices they name,
+and a compiler binary built from that source with Rattle's bootstrap.sh.

@@ -1,0 +1,8 @@
+# Local only: Rattle's source and the compiler binary come from GitHub when the image builds
+/src/
+/bin/
+/work/
+/out/
+build.log
+/dist/
+/ec2/rattle.env
