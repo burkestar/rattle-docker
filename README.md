@@ -6,54 +6,85 @@ Building Rattle's compiler takes four to six hours and 32 GiB of memory. This im
 
 > **Unofficial.** This project is not made, endorsed or supported by Anthropic. Rattle is a research preview and is not security audited: do not compile untrusted code with it.
 
-## Requirements
+## Before you start
 
-- Docker, on either:
-  - an x86-64 machine with AVX2 (Linux, or Windows with WSL 2), or
-  - an Apple Silicon Mac with Docker Desktop, with Rosetta turned on (Settings, General, "Use Rosetta for x86_64/amd64 emulation").
-- 16 GiB of memory for Docker (Docker Desktop: Settings, Resources).
-- About 3 GB of disk for the image.
+**On an Apple Silicon Mac:**
 
-## Install
+- Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and change two settings:
+  - Settings → General → turn on **Use Rosetta for x86_64/amd64 emulation**. The image is x86-64; Rosetta runs it, including the AVX2 instructions Rattle needs.
+  - Settings → Resources → **Memory: 16 GB**. Rattle needs 16 GiB to check proofs.
+- About 15 GB of free disk: the image is a 3.3 GB download and unpacks to about 14 GB.
+
+**On Linux, or Windows with WSL 2:**
+
+- An x86-64 processor with AVX2. Check with `grep -qw avx2 /proc/cpuinfo && echo yes`.
+- Docker, 16 GiB of memory and about 15 GB of free disk.
+
+**Optional:** the [GitHub CLI](https://cli.github.com) (`gh`), to check the image's signature.
+
+## 1. Install
 
 ```bash
 docker pull --platform linux/amd64 ghcr.io/burkestar/rattle:latest
+mkdir -p ~/.local/bin
 curl -fsSL -o ~/.local/bin/rattlec https://raw.githubusercontent.com/burkestar/rattle-docker/main/rattlec
 chmod +x ~/.local/bin/rattlec
+rattlec help
 ```
 
-## Use
+If `rattlec` is not found, add `~/.local/bin` to your `PATH`, or run it as `~/.local/bin/rattlec`.
+
+## 2. Compile a sample program
 
 ```bash
-rattlec build -o out myproject/src/main.rt            # no proofs, about a second: writes out/myproject
-rattlec build --proved -o out myproject/src/main.rt   # with proofs, under a minute
-rattlec run myproject/src/main.rt -- arg1 arg2        # compile and run it in the container
-rattlec shell                                         # a shell in the container
-```
-
-`rattlec` mounts your source folder read-only and the `-o` folder writable. Nothing else is written to your machine, and the program belongs to you.
-
-- **Without `--proved`** the build checks no proofs. Rattle makes no guarantees for these builds, and even safe code can corrupt memory.
-- **With `--proved`** Bazel checks the program's proofs against Rattle's logic and standard library. The project's `proofs/`, `specs/` and `lemmas/` folders, next to `src/`, are used.
-- A root file at `<project>/src/main.rt` names the program `<project>`; any other root file is named after the file.
-- Programs are x86-64 Linux executables. On a Mac, run them with `rattlec run`, not directly.
-- Set `RATTLE_IMAGE` to use another tag, such as `ghcr.io/burkestar/rattle:3237c14`.
-
-A program to start from:
-
-```rust
+mkdir -p ~/rattle-play/greet/src && cd ~/rattle-play
+cat > greet/src/main.rt <<'EOF'
 #![dialect(Rust)]
 
 use std::io::{self, Write};
 use std::process::ExitCode;
 
 fn main() -> io::Result<ExitCode> {
-    io::stdout().write_all(b"hello from rattle\n")?;
+    io::stdout().write_all(b"hello from my own rattle program\n")?;
     Ok(ExitCode::SUCCESS)
 }
+EOF
+
+rattlec run greet/src/main.rt              # no proofs, about a second
+rattlec run --proved greet/src/main.rt     # with proofs, about 40 seconds
+rattlec build -o out greet/src/main.rt     # writes the program to out/greet
 ```
 
-Save it as `hello/src/main.rt` and run `rattlec run hello/src/main.rt`. Rattle's [guide](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md) and [examples](https://github.com/anthropics/rattle/tree/main/rattle/examples) cover the language. The image's shell also has them in `~/rattle/rattle`.
+Each `run` prints `hello from my own rattle program`.
+
+- **Without `--proved`** nothing is proved. It is the fastest way to iterate, but Rattle makes no guarantees for these builds, and even safe code can corrupt memory.
+- **With `--proved`** Bazel checks the program's proofs against Rattle's logic and standard library. The image holds the library's checked proofs already, so only your program is checked.
+- `rattlec` mounts your source folder read-only and writes only the program in `-o`, owned by you.
+- Programs are x86-64 Linux executables. On a Mac, run them with `rattlec run`, not directly.
+
+## 3. Write your own
+
+Lay a program out like this:
+
+```
+myproject/
+  src/main.rt    the root file; other modules sit next to it in src/
+  proofs/        optional: proofs for --proved
+  specs/         optional: specifications for --proved
+```
+
+A root file at `<project>/src/main.rt` names the program `<project>`; any other root file is named after the file, such as `tools/greet.rt` → `greet`.
+
+| Command | What it does |
+|---|---|
+| `rattlec build [--proved] [-o DIR] FILE` | Compile into `DIR` (default: the current folder) |
+| `rattlec run [--proved] FILE [-- ARGS]` | Compile, then run the program in the container with `ARGS` |
+| `rattlec shell` | A shell in the container, with Rattle's source in `~/rattle/rattle` |
+| `rattlec verify` | Check the image's signature (needs `gh`) |
+
+Set `RATTLE_IMAGE` to use another image, such as `ghcr.io/burkestar/rattle:3237c14` to pin a version.
+
+Rattle's [guide](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md) and [examples](https://github.com/anthropics/rattle/tree/main/rattle/examples) cover the language; `rattlec shell` has them in `~/rattle/rattle`.
 
 ## What is in the image
 
