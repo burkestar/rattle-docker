@@ -2,8 +2,15 @@
 
 A Docker image with a prebuilt [Rattle](https://github.com/anthropics/rattle) compiler, and `rattlec`, a command that compiles Rattle programs on your machine through it.
 
-Building Rattle's compiler takes four to six hours and 32 GiB of memory. This image skips that: pull it and compile programs in seconds.
+- **No four-to-six-hour compiler build.** The compiler comes prebuilt, and Rattle's library is already built and proved. A program compiles in about a second without proofs, and in under a minute with them, where a first proved build from scratch takes 5 to 15 minutes depending on the machine.
+- **Works on smaller machines.** Compiling and proving programs needs 16 GiB of memory, not the 32 GiB the compiler build does, so it fits on a typical laptop.
+- **Runs on Apple Silicon Macs, x86-64 Linux and Windows.** It is one x86-64 image: Linux and Windows (WSL 2) run it directly, and Docker Desktop on Apple Silicon runs it through Rosetta, including the AVX2 instructions Rattle needs.
+- **One command, your files untouched.** `rattlec build` and `rattlec run` compile programs from your own folders; the container reads your sources and writes only the program you ask for.
+- **Works in your editor.** Open a project as a [dev container](#use-it-as-a-dev-container) in VS Code or another editor, or start a GitHub Codespace, with no Docker on your machine.
+- **Signed and verifiable.** Every release's compiler and image are signed with Sigstore by this repository's release workflow; `rattlec verify` checks the image.
+- **Rebuildable.** The scripts and the Packer template that build the compiler on a self-stopping EC2 instance are in [`ec2/`](ec2/README.md), and the compiler is pinned to a Rattle commit and SHA-256.
 
+> [!WARNING]
 > **Unofficial.** This project is not made, endorsed or supported by Anthropic. Rattle is a research preview and is not security audited: do not compile untrusted code with it.
 
 ## Before you start
@@ -66,7 +73,7 @@ Each `run` prints `hello from my own rattle program`.
 
 Lay a program out like this:
 
-```
+```text
 myproject/
   src/main.rt    the root file; other modules sit next to it in src/
   proofs/        optional: proofs for --proved
@@ -76,7 +83,7 @@ myproject/
 A root file at `<project>/src/main.rt` names the program `<project>`; any other root file is named after the file, such as `tools/greet.rt` → `greet`.
 
 | Command | What it does |
-|---|---|
+| --- | --- |
 | `rattlec build [--proved] [-o DIR] FILE` | Compile into `DIR` (default: the current folder) |
 | `rattlec run [--proved] FILE [-- ARGS]` | Compile, then run the program in the container with `ARGS` |
 | `rattlec shell` | A shell in the container, with Rattle's source in `~/rattle/rattle` |
